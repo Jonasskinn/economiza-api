@@ -1,0 +1,1 @@
+{ "actorSpecification": 1, "name": "economiza-api", "version": "1.0", "usesStandbyMode": true, "dockerfile": "../Dockerfile" }

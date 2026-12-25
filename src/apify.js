@@ -1,0 +1,63 @@
+// Servidor para Apify (modo Standby) com cobrança por evento.
+// Em Standby, o cache e os contadores ficam na memória da execução.
+import http from 'node:http';
+import dns from 'node:dns/promises';
+import net from 'node:net';
+import { Actor } from 'apify';
+import { Limiter } from './core.js';
+
+await Actor.init();
+
+const blocked = new net.BlockList();
+for (const [ip, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8],
+  ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16]]) blocked.addSubnet(ip, bits);
+for (const [ip, bits] of [['::', 127], ['::ffff:0:0', 96], ['64:ff9b::', 96], ['fc00::', 7], ['fe80::', 10]])
+  blocked.addSubnet(ip, bits, 'ipv6');
+
+const guard = async (url) => {
+  try {
+    const list = await dns.lookup(url.hostname, { all: true });
+    return list.length > 0 && list.every(a => !blocked.check(a.address, a.family === 6 ? 'ipv6' : 'ipv4'));
+  } catch { return false; }
+};
+
+const mem = new Map();
+const limiter = new Limiter({ get: async k => mem.get(k), put: async (k, v) => mem.set(k, v) }, { guard });
+let semSaldo = false;
+
+const send = (res, status, data) => {
+  res.writeHead(status, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(data));
+};
+
+http.createServer(async (req, res) => {
+  try {
+    if (req.headers['x-apify-container-server-readiness-probe']) return res.end('ok');
+    const isCall = req.method === 'POST' && req.url.split('?')[0] === '/call';
+    if (isCall && semSaldo) return send(res, 402, { erro: 'Limite de gasto atingido' });
+
+    const chunks = []; let size = 0;
+    for await (const c of req) {
+      size += c.length;
+      if (size > 1e6) return send(res, 413, { erro: 'Pedido grande demais' });
+      chunks.push(c);
+    }
+    const body = ['GET', 'HEAD'].includes(req.method) ? undefined : Buffer.concat(chunks);
+    const out = await limiter.handle(new Request('http://x' + req.url, { method: req.method, body }));
+    const data = Buffer.from(await out.arrayBuffer());
+
+    // Cobra só as respostas bem-sucedidas de /call.
+    if (isCall && out.ok) {
+      const r = await Actor.charge({ eventName: 'chamada' });
+      if (r.eventChargeLimitReached) {
+        semSaldo = true;
+        if (r.chargedCount === 0) return send(res, 402, { erro: 'Limite de gasto atingido' });
+      }
+    }
+    res.writeHead(out.status, Object.fromEntries(out.headers));
+    res.end(data);
+  } catch (e) {
+    console.error('Erro interno:', e.name);
+    if (!res.headersSent) send(res, 500, { erro: 'Erro interno' }); else res.end();
+  }
+}).listen(process.env.ACTOR_WEB_SERVER_PORT || 3000);
