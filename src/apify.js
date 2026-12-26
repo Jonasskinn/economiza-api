@@ -11,7 +11,7 @@ await Actor.init();
 const blocked = new net.BlockList();
 for (const [ip, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8],
   ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.168.0.0', 16]]) blocked.addSubnet(ip, bits);
-for (const [ip, bits] of [['::', 127], ['::ffff:0:0', 96], ['64:ff9b::', 96], ['fc00::', 7], ['fe80::', 10]])
+for (const [ip, bits] of [['::', 127], ['64:ff9b::', 96], ['fc00::', 7], ['fe80::', 10]])
   blocked.addSubnet(ip, bits, 'ipv6');
 
 const guard = async (url) => {
@@ -29,6 +29,20 @@ const send = (res, status, data) => {
   res.writeHead(status, { 'content-type': 'application/json' });
   res.end(JSON.stringify(data));
 };
+
+// Início normal (botão Start ou API de execução): faz um pedido, grava o resultado e termina.
+if (process.env.APIFY_META_ORIGIN !== 'STANDBY') {
+  const input = (await Actor.getInput()) || {};
+  const out = await limiter.handle(new Request('http://x/call', {
+    method: 'POST',
+    body: JSON.stringify({ url: input.url || 'https://example.com/', method: input.method, headers: input.headers, body: input.body }),
+  }));
+  const body = await out.text();
+  await Actor.pushData({ status: out.status, cache: out.headers.get('x-cache'), body });
+  if (out.ok) await Actor.charge({ eventName: 'chamada' });
+  // Sai aqui: o servidor abaixo só existe no modo Standby.
+  await Actor.exit(`Resposta ${out.status}`);
+}
 
 http.createServer(async (req, res) => {
   try {

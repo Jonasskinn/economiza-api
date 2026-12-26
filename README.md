@@ -32,6 +32,9 @@ Quick test: `GET /call?url=https://api.example.com/data` (cached for 300 seconds
 
 `GET /stats` returns calls sent, calls saved and savings percentage for the current day (UTC).
 
+## Single run
+Starting the Actor normally makes one request from the input and saves the result to the dataset. Use the server URL to benefit from caching.
+
 ## Response header `x-cache`
 | Value | Meaning |
 |---|---|

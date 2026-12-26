@@ -1,0 +1,7 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "Economiza API output",
+  "properties": {
+    "results": { "type": "string", "title": "Results", "template": "{{links.apiDefaultDatasetUrl}}/items" }
+  }
+}

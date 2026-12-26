@@ -1,0 +1,12 @@
+{
+  "title": "Economiza API input",
+  "description": "Used when the Actor is started normally. For caching across requests, use the server URL (see README).",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "url": { "title": "Target URL", "type": "string", "description": "Public HTTPS URL to call.", "editor": "textfield", "prefill": "https://example.com/", "default": "https://example.com/" },
+    "method": { "title": "Method", "type": "string", "description": "HTTP method.", "editor": "select", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"], "default": "GET" },
+    "headers": { "title": "Headers", "type": "object", "description": "Headers sent to the target API, such as your API key.", "editor": "json", "isSecret": true },
+    "body": { "title": "Body", "type": "string", "description": "Request body for POST, PUT or PATCH.", "editor": "textarea" }
+  }
+}
