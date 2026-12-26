@@ -33,7 +33,10 @@ const send = (res, status, data) => {
 http.createServer(async (req, res) => {
   try {
     if (req.headers['x-apify-container-server-readiness-probe']) return res.end('ok');
-    const isCall = req.method === 'POST' && req.url.split('?')[0] === '/call';
+    const full = new URL(req.url, 'http://x');
+    // Atalho para testar no navegador: GET /call?url=https://...
+    const atalho = req.method === 'GET' && full.pathname === '/call' && full.searchParams.has('url');
+    const isCall = atalho || (req.method === 'POST' && full.pathname === '/call');
     if (isCall && semSaldo) return send(res, 402, { erro: 'Limite de gasto atingido' });
 
     const chunks = []; let size = 0;
@@ -42,8 +45,10 @@ http.createServer(async (req, res) => {
       if (size > 1e6) return send(res, 413, { erro: 'Pedido grande demais' });
       chunks.push(c);
     }
-    const body = ['GET', 'HEAD'].includes(req.method) ? undefined : Buffer.concat(chunks);
-    const out = await limiter.handle(new Request('http://x' + req.url, { method: req.method, body }));
+    const method = atalho ? 'POST' : req.method;
+    const body = atalho ? JSON.stringify({ url: full.searchParams.get('url'), cacheSeconds: 300 })
+      : ['GET', 'HEAD'].includes(method) ? undefined : Buffer.concat(chunks);
+    const out = await limiter.handle(new Request('http://x' + req.url, { method, body }));
     const data = Buffer.from(await out.arrayBuffer());
 
     // Cobra só as respostas bem-sucedidas de /call.
