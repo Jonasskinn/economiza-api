@@ -1,0 +1,26 @@
+{
+  "actorSpecification": 1,
+  "fields": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "properties": {
+      "status": { "type": "integer", "description": "HTTP status returned" },
+      "cache": { "type": ["string", "null"], "description": "x-cache value" },
+      "body": { "type": "string", "description": "Response body" }
+    }
+  },
+  "views": {
+    "overview": {
+      "title": "Overview",
+      "transformation": { "fields": ["status", "cache", "body"] },
+      "display": {
+        "component": "table",
+        "properties": {
+          "status": { "label": "Status", "format": "number" },
+          "cache": { "label": "Cache", "format": "text" },
+          "body": { "label": "Body", "format": "text" }
+        }
+      }
+    }
+  }
+}
